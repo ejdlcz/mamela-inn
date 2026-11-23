@@ -16,7 +16,6 @@ import BookingChoiceModal from './BookingChoiceModal';
 import CancelReservationModal, { type CancelDetails } from './CancelReservationModal';
 import CheckInModal from './CheckInModal';
 import GuestInfoModal from './GuestInfoModal';
-import OverdueRoomModal from './OverdueRoomModal';
 import ReservationsList from './ReservationsList';
 import RoomCard from './RoomCard';
 
@@ -41,7 +40,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
   const [showScheduled, setShowScheduled] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [infoRoomId, setInfoRoomId] = useState<string | null>(null);
-  const [overdueRoomId, setOverdueRoomId] = useState<string | null>(null);
   /** reservation waiting for a cancellation reason */
   const [cancelTarget, setCancelTarget] = useState<Transaction | null>(null);
 
@@ -62,7 +60,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
   );
 
   const infoRoom = infoRoomId ? rooms.find((r) => r.id === infoRoomId) : undefined;
-  const overdueRoom = overdueRoomId ? rooms.find((r) => r.id === overdueRoomId) : undefined;
 
   /* ---- room state helpers ------------------------------------------------ */
   /**
@@ -129,7 +126,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
   /* ---- actions ------------------------------------------------------------ */
   const openRoom = (room: Room) => {
     if (room.status === 'occupied') setInfoRoomId(room.id);
-    else if (room.overstayRef) setOverdueRoomId(room.id);
     else setChoice([room.id]);
   };
 
@@ -219,7 +215,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
   const confirmGuestLeft = async (room: Room) => {
     try {
       if (room.overstayRef) await finalizeOverstay(room.overstayRef);
-      setOverdueRoomId(null);
+      setChoice(null);
       toast(`Room ${room.number} cleared. Overstay recorded.`);
     } catch (e) {
       toast(`Could not update the room. ${errMsg(e)}`, 'error');
@@ -323,7 +319,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
             {/* Phones only: the scheduled list lives in a pop-up so it never crowds the rooms */}
             <button
               onClick={() => setShowScheduled(true)}
-              className="btn-outline h-11 flex-1 text-ink sm:hidden"
+              className="btn-outline h-11 flex-1 sm:hidden"
             >
               <ClipboardList size={16} /> Scheduled ({reservations.length})
             </button>
@@ -369,7 +365,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
         className="hidden w-[clamp(190px,12vw,260px)] shrink-0 sm:block"
       >
         <div className="sticky top-20 flex max-h-[calc(100dvh-7rem)] flex-col rounded-xl border border-line bg-panel p-3">
-          <h3 className="mb-2 flex items-center gap-2 font-display text-base font-semibold text-ink">
+          <h3 className="mb-2 flex items-center gap-2 font-display text-base font-semibold">
             <button
               onClick={() => setShowCalendar(true)}
               aria-label="Open booking calendar"
@@ -429,6 +425,16 @@ export default function FrontDesk({ data }: { data: InnData }) {
       {choice && (
         <BookingChoiceModal
           roomIds={choice}
+          overdue={(() => {
+            const tapped = choice.length === 1 ? rooms.find((r) => r.id === choice[0]) : undefined;
+            return tapped?.overstayRef
+              ? {
+                  guestName: tapped.guestName,
+                  timeOut: tapped.timeOut,
+                  onConfirmLeft: () => void confirmGuestLeft(tapped),
+                }
+              : undefined;
+          })()}
           onClose={() => setChoice(null)}
           onCheckIn={() => {
             setBooking({ mode: 'checkin', roomIds: choice });
@@ -452,19 +458,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
           onCheckout={checkout}
           onChangeRoom={changeRoom}
           onAddRoom={addRoom}
-        />
-      )}
-
-      {overdueRoom && (
-        <OverdueRoomModal
-          room={overdueRoom}
-          txn={txns.find((t) => t.ref === overdueRoom.overstayRef)}
-          onClose={() => setOverdueRoomId(null)}
-          onConfirmLeft={confirmGuestLeft}
-          onBook={(room) => {
-            setOverdueRoomId(null);
-            setChoice([room.id]);
-          }}
         />
       )}
 

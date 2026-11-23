@@ -200,10 +200,12 @@ describe('overdue grace period', () => {
     expect(storedRooms().find((r) => r.id === '101')?.status).toBe('occupied');
   });
 
-  it('removes the guest after the grace period but keeps the room flagged Overdue', async () => {
+  it('turns the room Vacant after the grace period, with a small Overdue tag', async () => {
     seedStay(20); // default grace is 15 minutes
     await enterFrontDesk();
-    await screen.findByRole('button', { name: 'Room 101, Overdue' });
+    // the room is Vacant again (green, bookable) but carries an Overdue tag
+    await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' });
+    expect(screen.getByText(/10 vacant/)).toBeTruthy();
 
     await waitFor(() => expect(storedTxns()[0].status).toBe('completed'));
     expect(storedTxns()[0]).toMatchObject({ autoCheckedOut: true, overstayMinutes: 15 });
@@ -221,13 +223,24 @@ describe('overdue grace period', () => {
     expect(storedTxns()[0].status).toBe('active');
   });
 
+  it('tapping the freed room offers booking right away, plus "Confirm guest left"', async () => {
+    seedStay(20);
+    const user = await enterFrontDesk();
+    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
+    const dialog = await screen.findByRole('dialog', { name: /choose booking type/i });
+    expect(within(dialog).getByRole('button', { name: /check in now/i })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: /schedule a booking/i })).toBeTruthy();
+    expect(within(dialog).getByRole('status').textContent).toMatch(/checked out automatically/i);
+  });
+
   it('records the overstay when the clerk confirms the guest left', async () => {
     seedStay(20);
     const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: 'Room 101, Overdue' }));
-    const dialog = await screen.findByRole('dialog', { name: /room 101 overdue/i });
+    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
+    const dialog = await screen.findByRole('dialog', { name: /choose booking type/i });
     await user.click(within(dialog).getByRole('button', { name: /confirm guest left/i }));
 
+    // the Overdue tag is gone: a plain Vacant room
     expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
     await waitFor(() => expect(storedRooms().find((r) => r.id === '101')?.overstayRef).toBeNull());
     expect(storedTxns()[0].overstayMinutes).toBeGreaterThanOrEqual(20);
@@ -236,9 +249,7 @@ describe('overdue grace period', () => {
   it('records the overstay when the room is booked again', async () => {
     seedStay(20);
     const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: 'Room 101, Overdue' }));
-    const dialog = await screen.findByRole('dialog', { name: /room 101 overdue/i });
-    await user.click(within(dialog).getByRole('button', { name: /book this room/i }));
+    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
     await user.click(await screen.findByRole('button', { name: /check in now/i }));
     await user.type(screen.getByLabelText('Guest Name'), 'Next Guest');
     await next(user);
