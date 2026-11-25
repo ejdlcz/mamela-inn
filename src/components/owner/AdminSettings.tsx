@@ -321,7 +321,7 @@ export default function AdminSettings({ data, section }: AdminSettingsProps) {
                 label="Overdue grace period (minutes)"
                 htmlFor="grace"
                 className="sm:col-span-2"
-                hint="After a guest's time is up they show as Overdue. Once this many minutes have passed they are removed from the room automatically (the room keeps showing Overdue until you confirm they left), and the time they overstayed is saved in the ledger."
+                hint="After a guest's time is up the room shows as Overdue. Once this many minutes have passed the guest is removed automatically, the room becomes Vacant, and the time they overstayed is saved in the ledger. During the grace period, the Confirm guest checked out button lets you pick when they left."
               >
                 <input
                   id="grace"

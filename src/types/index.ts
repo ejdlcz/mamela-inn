@@ -17,10 +17,7 @@ export interface Room {
   guestName: string | null;
   /** ISO time the current stay ends */
   timeOut: string | null;
-  /**
-   * Set when a guest overstayed and was removed automatically. The room is free to book
-   * again but keeps showing "Overdue" until the clerk confirms the guest left.
-   */
+  /** No longer used (older versions flagged rooms after an automatic checkout). Always cleared. */
   overstayRef?: string | null;
 }
 

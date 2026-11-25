@@ -62,36 +62,8 @@ export default function FrontDesk({ data }: { data: InnData }) {
   const infoRoom = infoRoomId ? rooms.find((r) => r.id === infoRoomId) : undefined;
 
   /* ---- room state helpers ------------------------------------------------ */
-  /**
-   * A guest who overstayed was removed automatically and their room is flagged "Overdue".
-   * Once they are confirmed gone (or the room is rented again) record how long they
-   * overstayed and clear the flag on every room of that stay.
-   */
-  const finalizeOverstay = async (ref: string, at = new Date()) => {
-    const stay = txns.find((t) => t.ref === ref);
-    if (stay) {
-      await data.updateTxn({
-        ...stay,
-        actualTimeOut: at.toISOString(),
-        overstayMinutes: Math.max(stay.overstayMinutes ?? 0, overstayMinutes(stay.timeOut, at)),
-      });
-    }
-    await Promise.all(
-      rooms
-        .filter((r) => r.overstayRef === ref)
-        .map((r) =>
-          data.saveRoom({ ...r, overstayRef: null, guestName: null, txnId: null, timeOut: null }),
-        ),
-    );
-  };
-
-  const occupy = async (txn: Transaction, roomIds: string[]) => {
-    const flaggedRefs = new Set(
-      roomIds.map((id) => rooms.find((r) => r.id === id)?.overstayRef).filter(Boolean) as string[],
-    );
-    for (const ref of flaggedRefs) await finalizeOverstay(ref);
-
-    await Promise.all(
+  const occupy = (txn: Transaction, roomIds: string[]) =>
+    Promise.all(
       roomIds.map((id) => {
         const room = rooms.find((r) => r.id === id);
         if (!room) return Promise.resolve();
@@ -105,7 +77,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
         });
       }),
     );
-  };
 
   const vacate = (roomIds: string[]) =>
     Promise.all(
@@ -149,9 +120,9 @@ export default function FrontDesk({ data }: { data: InnData }) {
     }
   };
 
-  const checkout = async (txn: Transaction) => {
+  /** `leftAt` lets the clerk record when an overdue guest really left (within the grace period). */
+  const checkout = async (txn: Transaction, leftAt: Date = new Date()) => {
     try {
-      const leftAt = new Date();
       await data.updateTxn({
         ...txn,
         status: 'completed',
@@ -209,16 +180,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
       toast(`Reservation for ${txn.guestName} cancelled. Refund: ₱${details.refundAmount}.`);
     } catch (e) {
       toast(`Could not cancel the reservation. ${errMsg(e)}`, 'error');
-    }
-  };
-
-  const confirmGuestLeft = async (room: Room) => {
-    try {
-      if (room.overstayRef) await finalizeOverstay(room.overstayRef);
-      setChoice(null);
-      toast(`Room ${room.number} cleared. Overstay recorded.`);
-    } catch (e) {
-      toast(`Could not update the room. ${errMsg(e)}`, 'error');
     }
   };
 
@@ -319,7 +280,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
             {/* Phones only: the scheduled list lives in a pop-up so it never crowds the rooms */}
             <button
               onClick={() => setShowScheduled(true)}
-              className="btn-outline h-11 flex-1 sm:hidden"
+              className="btn-outline h-11 flex-1 text-ink sm:hidden"
             >
               <ClipboardList size={16} /> Scheduled ({reservations.length})
             </button>
@@ -365,7 +326,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
         className="hidden w-[clamp(190px,12vw,260px)] shrink-0 sm:block"
       >
         <div className="sticky top-20 flex max-h-[calc(100dvh-7rem)] flex-col rounded-xl border border-line bg-panel p-3">
-          <h3 className="mb-2 flex items-center gap-2 font-display text-base font-semibold">
+          <h3 className="mb-2 flex items-center gap-2 font-display text-base text-ink font-semibold">
             <button
               onClick={() => setShowCalendar(true)}
               aria-label="Open booking calendar"
@@ -425,16 +386,6 @@ export default function FrontDesk({ data }: { data: InnData }) {
       {choice && (
         <BookingChoiceModal
           roomIds={choice}
-          overdue={(() => {
-            const tapped = choice.length === 1 ? rooms.find((r) => r.id === choice[0]) : undefined;
-            return tapped?.overstayRef
-              ? {
-                  guestName: tapped.guestName,
-                  timeOut: tapped.timeOut,
-                  onConfirmLeft: () => void confirmGuestLeft(tapped),
-                }
-              : undefined;
-          })()}
           onClose={() => setChoice(null)}
           onCheckIn={() => {
             setBooking({ mode: 'checkin', roomIds: choice });

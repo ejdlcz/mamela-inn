@@ -192,7 +192,7 @@ describe('cancelling a reservation', () => {
 });
 
 describe('overdue grace period', () => {
-  it('keeps the guest in the room during the grace period', async () => {
+  it('keeps the guest in the room (red Overdue) during the grace period', async () => {
     seedStay(5);
     await enterFrontDesk();
     expect(await screen.findByRole('button', { name: 'Room 101, Overdue' })).toBeTruthy();
@@ -200,20 +200,19 @@ describe('overdue grace period', () => {
     expect(storedRooms().find((r) => r.id === '101')?.status).toBe('occupied');
   });
 
-  it('turns the room Vacant after the grace period, with a small Overdue tag', async () => {
+  it('turns the room plainly Vacant once the grace period is over', async () => {
     seedStay(20); // default grace is 15 minutes
     await enterFrontDesk();
-    // the room is Vacant again (green, bookable) but carries an Overdue tag
-    await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' });
+    // no red, no tag: just a vacant room
+    expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
     expect(screen.getByText(/10 vacant/)).toBeTruthy();
 
     await waitFor(() => expect(storedTxns()[0].status).toBe('completed'));
     expect(storedTxns()[0]).toMatchObject({ autoCheckedOut: true, overstayMinutes: 15 });
     expect(storedTxns()[0].actualTimeOut).toBeTruthy();
-    expect(storedRooms().find((r) => r.id === '101')).toMatchObject({
-      status: 'vacant',
-      overstayRef: 'INN-20300101-1111',
-    });
+    const room = storedRooms().find((r) => r.id === '101');
+    expect(room).toMatchObject({ status: 'vacant', guestName: null, txnId: null });
+    expect(room?.overstayRef ?? null).toBeNull();
   });
 
   it('follows the grace period set by the owner', async () => {
@@ -223,53 +222,79 @@ describe('overdue grace period', () => {
     expect(storedTxns()[0].status).toBe('active');
   });
 
-  it('tapping the freed room offers booking right away, plus "Confirm guest left"', async () => {
-    seedStay(20);
-    const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
-    const dialog = await screen.findByRole('dialog', { name: /choose booking type/i });
-    expect(within(dialog).getByRole('button', { name: /check in now/i })).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: /schedule a booking/i })).toBeTruthy();
-    expect(within(dialog).getByRole('status').textContent).toMatch(/checked out automatically/i);
-  });
-
-  it('records the overstay when the clerk confirms the guest left', async () => {
-    seedStay(20);
-    const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
-    const dialog = await screen.findByRole('dialog', { name: /choose booking type/i });
-    await user.click(within(dialog).getByRole('button', { name: /confirm guest left/i }));
-
-    // the Overdue tag is gone: a plain Vacant room
+  it('clears rooms that an older version left flagged Overdue', async () => {
+    const rooms = DEFAULT_ROOMS.map((r) =>
+      r.id === '101'
+        ? { ...r, guestName: 'EJ Cruz', timeOut: minutesAgo(600), overstayRef: 'INN-OLD' }
+        : r,
+    );
+    localStorage.setItem(STORAGE_KEYS.rooms, JSON.stringify(rooms));
+    await enterFrontDesk();
     expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
     await waitFor(() => expect(storedRooms().find((r) => r.id === '101')?.overstayRef).toBeNull());
-    expect(storedTxns()[0].overstayMinutes).toBeGreaterThanOrEqual(20);
   });
 
-  it('records the overstay when the room is booked again', async () => {
-    seedStay(20);
-    const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: 'Room 101, Vacant, overdue' }));
-    await user.click(await screen.findByRole('button', { name: /check in now/i }));
-    await user.type(screen.getByLabelText('Guest Name'), 'Next Guest');
-    await next(user);
-    await user.click(screen.getByRole('button', { name: 'Confirm Check-In' }));
-
-    expect(await screen.findByRole('button', { name: 'Room 101, Occupied' })).toBeTruthy();
-    await waitFor(() => expect(storedRooms().find((r) => r.id === '101')?.overstayRef).toBeNull());
-    const old = storedTxns().find((t) => t.ref === 'INN-20300101-1111')!;
-    expect(old.overstayMinutes).toBeGreaterThanOrEqual(20);
-  });
-
-  it('records how long a guest overstayed when checked out manually', async () => {
+  it('lets the clerk choose when an overdue guest left, within the grace period', async () => {
     seedStay(8);
     const user = await enterFrontDesk();
     await user.click(await screen.findByRole('button', { name: 'Room 101, Overdue' }));
+    await user.click(screen.getByRole('button', { name: /confirm guest checked out/i }));
+
+    expect(screen.getByText(/what time did the guest leave/i)).toBeTruthy();
+    // only minutes up to now (8) are offered, never later than that
+    expect(screen.queryByRole('option', { name: '20 min after time-out' })).toBeNull();
+    await user.click(screen.getByRole('option', { name: '5 min after time-out' }));
+    await user.click(screen.getByRole('button', { name: /confirm check-out/i }));
+
+    await screen.findByRole('button', { name: 'Room 101, Vacant' });
+    await waitFor(() => expect(storedTxns()[0].status).toBe('completed'));
+    const [txn] = storedTxns();
+    expect(txn.overstayMinutes).toBe(5);
+    expect(new Date(txn.actualTimeOut!).getTime() - new Date(txn.timeOut).getTime()).toBe(
+      5 * 60_000,
+    );
+    expect(txn.autoCheckedOut).toBeFalsy();
+  });
+
+  it('never offers a leave time past the end of the grace period', async () => {
+    seedStay(14, { graceMinutes: 10 }); // 14 minutes over but only 10 allowed -> removed already
+    await enterFrontDesk();
+    expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
+  });
+
+  it('checks a guest out right away when they are not overdue', async () => {
+    const ref = 'INN-20300101-4444';
+    const stay: Transaction = {
+      ref,
+      guestName: 'On Time',
+      roomIds: ['101'],
+      adults: 1,
+      children: 0,
+      hours: 3,
+      timeIn: minutesAgo(60),
+      timeOut: minutesAgo(-120),
+      paymentMethod: 'Cash',
+      totalAmount: 540,
+      status: 'active',
+      createdAt: minutesAgo(61),
+    };
+    localStorage.setItem(STORAGE_KEYS.txns, JSON.stringify([stay]));
+    localStorage.setItem(
+      STORAGE_KEYS.rooms,
+      JSON.stringify(
+        DEFAULT_ROOMS.map((r) =>
+          r.id === '101'
+            ? { ...r, status: 'occupied', txnId: ref, guestName: 'On Time', timeOut: stay.timeOut }
+            : r,
+        ),
+      ),
+    );
+    const user = await enterFrontDesk();
+    await user.click(await screen.findByRole('button', { name: 'Room 101, Occupied' }));
     await user.click(screen.getByRole('button', { name: /check out guest/i }));
     await screen.findByRole('button', { name: 'Room 101, Vacant' });
     await waitFor(() => expect(storedTxns()[0].status).toBe('completed'));
-    expect(storedTxns()[0].overstayMinutes).toBeGreaterThanOrEqual(8);
-    expect(storedTxns()[0].autoCheckedOut).toBeFalsy();
+    expect(storedTxns()[0].overstayMinutes).toBe(0);
   });
 });
 

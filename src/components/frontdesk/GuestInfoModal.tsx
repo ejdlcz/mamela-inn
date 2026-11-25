@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { guestsText } from '../../lib/export';
 import { fmtDateTime, fmtMoney, pad2, remaining } from '../../lib/format';
-import { graceDeadline } from '../../lib/overdue';
+import { graceDeadline, overstayMinutes } from '../../lib/overdue';
 import type { Room, Transaction } from '../../types';
+import NumberWheel from '../pickers/NumberWheel';
 import Modal from '../ui/Modal';
 
 interface GuestInfoModalProps {
@@ -14,7 +15,8 @@ interface GuestInfoModalProps {
   /** minutes an overdue guest may stay before being removed automatically */
   graceMinutes: number;
   onClose: () => void;
-  onCheckout: (txn: Transaction) => void;
+  /** `leftAt` is set when the clerk picked when an overdue guest left */
+  onCheckout: (txn: Transaction, leftAt?: Date) => void;
   onChangeRoom: (txn: Transaction, fromId: string, toId: string) => void;
   onAddRoom: (txn: Transaction, roomId: string) => void;
 }
@@ -36,6 +38,9 @@ export default function GuestInfoModal({
   const [panel, setPanel] = useState<null | 'change' | 'add'>(null);
   const [fromId, setFromId] = useState<string | null>(null);
   const [toId, setToId] = useState<string | null>(null);
+  /** choosing when an overdue guest left */
+  const [leaving, setLeaving] = useState(false);
+  const [minutesAfter, setMinutesAfter] = useState(0);
 
   const openPanel = (next: 'change' | 'add') => {
     setPanel((p) => (p === next ? null : next));
@@ -49,6 +54,12 @@ export default function GuestInfoModal({
   const graceLeftMin = txn
     ? Math.max(0, Math.ceil((+graceDeadline(txn, graceMinutes) - +now) / 60_000))
     : 0;
+
+  // An overdue guest left somewhere between the time-out and now (but never later than the
+  // end of the grace period) — the clerk picks the minute.
+  const maxAfter = txn ? Math.min(Math.max(0, graceMinutes), overstayMinutes(txn.timeOut, now)) : 0;
+  const chosenAfter = Math.min(minutesAfter, maxAfter);
+  const leftTime = txn ? new Date(new Date(txn.timeOut).getTime() + chosenAfter * 60_000) : now;
 
   const detail = (label: string, value: string) => (
     <div>
@@ -199,9 +210,49 @@ export default function GuestInfoModal({
               </div>
             )}
 
-            <button onClick={() => onCheckout(txn)} className="btn-success mt-2 w-full py-3">
-              <LogOut size={18} /> Check Out Guest
-            </button>
+            {overdue && maxAfter > 0 ? (
+              leaving ? (
+                <div className="mt-2 space-y-3 rounded-lg border border-line p-3">
+                  <div className="label text-center">What time did the guest leave?</div>
+                  <div className="mx-auto w-44">
+                    <NumberWheel
+                      label="Minutes after time-out"
+                      value={chosenAfter}
+                      min={0}
+                      max={maxAfter}
+                      optionLabel={(n) => `${n} min after time-out`}
+                      onChange={setMinutesAfter}
+                    />
+                  </div>
+                  <div className="text-center text-sm">
+                    Left at{' '}
+                    <strong className="tabular-nums">{fmtDateTime(leftTime.toISOString())}</strong>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => setLeaving(false)} className="btn-outline h-11">
+                      Back
+                    </button>
+                    <button onClick={() => onCheckout(txn, leftTime)} className="btn-success h-11">
+                      Confirm check-out
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMinutesAfter(maxAfter); // start at "just now"
+                    setLeaving(true);
+                  }}
+                  className="btn-success mt-2 w-full py-3"
+                >
+                  <LogOut size={18} /> Confirm guest checked out
+                </button>
+              )
+            ) : (
+              <button onClick={() => onCheckout(txn)} className="btn-success mt-2 w-full py-3">
+                <LogOut size={18} /> Check Out Guest
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -4,8 +4,8 @@ import type { InnData } from './useInnData';
 
 /**
  * Removes guests automatically once their grace period (Owner settings) after the
- * time-out has passed. The stay is closed, the room is freed for booking, and the room
- * keeps an "Overdue" flag until someone confirms the guest really left.
+ * time-out has passed. The stay is closed, the overstay time is saved, and the room
+ * simply becomes Vacant again.
  *
  * It runs in whatever device has the app open (every 15 s, and when the app comes
  * back to the screen). If nobody had it open, it catches up on the next start and
@@ -34,9 +34,22 @@ export function useAutoCheckout(data: InnData) {
               ...room,
               status: 'vacant',
               txnId: null,
-              guestName: txn.guestName,
-              timeOut: txn.timeOut,
-              overstayRef: txn.ref,
+              guestName: null,
+              timeOut: null,
+              overstayRef: null,
+            });
+          }
+        }
+
+        // Earlier versions left such rooms flagged "Overdue" — clear any leftovers.
+        for (const room of latest.current.rooms) {
+          if (room.overstayRef && room.status === 'vacant') {
+            await d.saveRoom({
+              ...room,
+              txnId: null,
+              guestName: null,
+              timeOut: null,
+              overstayRef: null,
             });
           }
         }

@@ -1,4 +1,4 @@
-import { AlertTriangle, Bed, Check, Clock, Users } from 'lucide-react';
+import { Bed, Check, Clock, Users } from 'lucide-react';
 import { fmtMoney, pad2, remaining } from '../../lib/format';
 import type { Density } from '../../lib/layout';
 import type { Room } from '../../types';
@@ -34,25 +34,16 @@ export default function RoomCard({
   onOpen,
 }: RoomCardProps) {
   const occupied = room.status === 'occupied';
-  // The guest overstayed and was removed automatically: the room is Vacant (green, bookable)
-  // but carries a small red "Overdue" tag until someone confirms the guest really left.
-  const flagged = !occupied && !!room.overstayRef;
   const tiny = density === 'tiny';
   const dense = density !== 'comfortable';
   let look: (typeof LOOKS)[keyof typeof LOOKS] = LOOKS.vacant;
   let timeLabel = '';
-
-  let overdueTag = '';
 
   if (occupied) {
     const { overdue, h, m } = remaining(new Date(room.timeOut ?? now).getTime() - now.getTime());
     look = overdue ? LOOKS.overdue : LOOKS.occupied;
     const hm = `${h}h ${pad2(m)}m`;
     timeLabel = overdue ? (narrow ? `-${hm}` : `Overdue by ${hm}`) : narrow ? hm : `${hm} left`;
-  } else if (flagged) {
-    // how long past the time-out (counts up while the flag is on)
-    const { h, m } = remaining(new Date(room.timeOut ?? now).getTime() - now.getTime());
-    overdueTag = `+${h > 0 ? `${h}h ` : ''}${m}m`;
   }
 
   const handleClick = () => {
@@ -63,7 +54,7 @@ export default function RoomCard({
   return (
     <button
       onClick={handleClick}
-      aria-label={`Room ${room.number}, ${look.label}${flagged ? ', overdue' : ''}`}
+      aria-label={`Room ${room.number}, ${look.label}`}
       className={
         // Phones: the button stretches to fill its grid row, and shows less when the row is short
         // (so the time left never gets cut off). Bigger screens keep a comfortable minimum height.
@@ -122,21 +113,8 @@ export default function RoomCard({
           </div>
         </div>
       ) : (
-        <div className="mt-auto space-y-1 pt-1 sm:mt-3">
-          {flagged && (
-            <div
-              title={`${room.guestName ?? 'Previous guest'} stayed past the time-out`}
-              className="flex w-fit items-center gap-1 rounded-md bg-overdue px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white ring-1 ring-white/70 sm:text-xs"
-            >
-              <AlertTriangle size={12} className="shrink-0" />
-              {narrow ? overdueTag : `Overdue ${overdueTag}`}
-            </div>
-          )}
-          {(!flagged || !dense) && (
-            <div className="text-[11px] font-semibold opacity-90 sm:text-xs">
-              {fmtMoney(room.rate)}/hr<span className="hidden sm:inline"> · tap to check in</span>
-            </div>
-          )}
+        <div className="mt-auto pt-1 text-[11px] font-semibold opacity-90 sm:mt-3 sm:text-xs">
+          {fmtMoney(room.rate)}/hr<span className="hidden sm:inline"> · tap to check in</span>
         </div>
       )}
     </button>
