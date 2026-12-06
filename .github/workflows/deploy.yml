@@ -1,9 +1,15 @@
-name: Test & deploy to GitHub Pages
+name: Test & deploy
+
+# Branch model:
+#   feature/*  ->  develop  ->  main
+# Every branch and pull request is type-checked, tested and built.
+# Only `main` is published to GitHub Pages.
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, 'feature/**', 'fix/**']
   pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +18,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,8 +36,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-      # Optional settings. Add them in GitHub: Settings -> Secrets and variables -> Actions.
-      # Leave them unset to deploy in "local mode" (no database).
+      # Optional settings (GitHub: Settings -> Secrets and variables -> Actions).
+      # Leave them unset to build in "local mode" (no database).
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -40,14 +46,15 @@ jobs:
           VITE_OWNER_PASSWORD: ${{ secrets.VITE_OWNER_PASSWORD }}
 
       - uses: actions/configure-pages@v5
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    # publish only from main
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
