@@ -13,20 +13,23 @@ const storedRooms = () => read<Room[]>(STORAGE_KEYS.rooms);
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
 const next = (user: User) => user.click(screen.getByRole('button', { name: /^next/i }));
 
+async function signInAs(user: ReturnType<typeof userEvent.setup>, name: string, password: string) {
+  await user.type(screen.getByLabelText('Username'), name);
+  await user.type(screen.getByLabelText('Password'), password);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
 async function enterFrontDesk() {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('button', { name: /front desk/i }));
+  await signInAs(user, 'staff', 'staff123');
   return user;
 }
 
 async function signInAsOwner() {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('button', { name: /owner/i }));
-  await user.type(screen.getByPlaceholderText('Username'), 'owner');
-  await user.type(screen.getByPlaceholderText('Password'), '123');
-  await user.click(screen.getByRole('button', { name: 'Sign In' }));
+  await signInAs(user, 'owner', '123');
   return user;
 }
 

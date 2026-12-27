@@ -1,39 +1,38 @@
 import { useCallback, useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '../config/defaults';
-import { verifyOwner } from '../lib/auth';
+import { roleOf, signIn } from '../lib/auth';
 import { safeRemove } from '../lib/storage';
+import { supabase } from '../lib/supabaseClient';
 import type { Role } from '../types';
 
-/**
- * Who is signed in. This is deliberately kept in memory only: opening the app,
- * reloading it, or coming back to a closed/restored tab always starts on the
- * landing page. (Inactivity sign-out lives in useInactivityLogout.)
- */
+/** Who is signed in. With Supabase the session lasts for this browser tab only. */
 export function useAuth() {
   const [role, setRole] = useState<Role | null>(null);
+  const [restoring, setRestoring] = useState(supabase !== null);
 
   useEffect(() => {
-    // Older versions remembered the sign-in in browser storage — clear that leftover.
     safeRemove(STORAGE_KEYS.role);
-
-    // Some phone browsers restore a closed page from their back/forward cache
-    // with all its state. Treat that as "opened again" and show the landing page.
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) setRole(null);
-    };
-    window.addEventListener('pageshow', onPageShow);
-    return () => window.removeEventListener('pageshow', onPageShow);
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      setRole(roleOf(data.session?.user));
+      setRestoring(false);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setRole(null);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
 
-  const loginFrontDesk = useCallback(() => setRole('frontdesk'), []);
-
-  const loginOwner = useCallback(async (username: string, password: string) => {
-    if (!(await verifyOwner(username, password))) return false;
-    setRole('owner');
-    return true;
+  const login = useCallback(async (username: string, password: string) => {
+    const next = await signIn(username, password);
+    setRole(next);
+    return next !== null;
   }, []);
 
-  const logout = useCallback(() => setRole(null), []);
+  const logout = useCallback(() => {
+    setRole(null);
+    void supabase?.auth.signOut({ scope: 'local' });
+  }, []);
 
-  return { role, loginFrontDesk, loginOwner, logout };
+  return { role, restoring, login, logout };
 }
