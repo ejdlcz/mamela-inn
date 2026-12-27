@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
   const { data: who } = await admin.auth.getUser(token);
   if (who.user?.app_metadata?.role !== 'owner') return reply({ error: 'Owner only.' }, 403);
 
-  const { action, username, password, id } = await req.json();
+  const { action, username, password, id, role } = await req.json();
   if ((action === 'create' || action === 'reset') && String(password ?? '').length < 8)
     return reply({ error: 'Use a password of at least 8 characters.' }, 400);
 
@@ -31,16 +31,17 @@ Deno.serve(async (req) => {
       email: `${name}@mamela-inn.local`,
       password,
       email_confirm: true,
-      app_metadata: { role: 'staff' },
+      app_metadata: { role: role === 'owner' ? 'owner' : 'staff' },
     });
     if (error) return reply({ error: error.message }, 400);
   } else if (action === 'reset') {
     const { error } = await admin.auth.admin.updateUserById(id, { password });
     if (error) return reply({ error: error.message }, 400);
   } else if (action === 'delete') {
+    if (id === who.user.id) return reply({ error: 'You cannot delete your own account.' }, 400);
     const { data } = await admin.auth.admin.getUserById(id);
-    if (data.user?.app_metadata?.role !== 'staff')
-      return reply({ error: 'Only staff accounts can be deleted.' }, 400);
+    if (!['owner', 'staff'].includes(data.user?.app_metadata?.role))
+      return reply({ error: 'Account not found.' }, 400);
     const { error } = await admin.auth.admin.deleteUser(id);
     if (error) return reply({ error: error.message }, 400);
   }

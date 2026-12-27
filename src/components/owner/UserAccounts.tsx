@@ -14,6 +14,12 @@ export default function UserAccounts({ onBack }: { onBack: () => void }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [message, setMessage] = useState('');
+  const [role, setRole] = useState<Account['role']>('staff');
+  const [myId, setMyId] = useState('');
+
+  useEffect(() => {
+    void supabase?.auth.getSession().then(({ data }) => setMyId(data.session?.user.id ?? ''));
+  }, []);
 
   const call = useCallback(async (body: Record<string, string>) => {
     if (!supabase) {
@@ -36,8 +42,10 @@ export default function UserAccounts({ onBack }: { onBack: () => void }) {
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    if (await call({ action: 'create', username, password })) {
-      setMessage(`Added ${username}.`);
+    if (role === 'owner' && !window.confirm(`Give ${username} full owner access?`)) return;
+    if (await call({ action: 'create', username, password, role })) {
+      setMessage(`Added ${username} as ${role}.`);
+      setRole('staff');
       setUsername('');
       setPassword('');
     }
@@ -66,10 +74,13 @@ export default function UserAccounts({ onBack }: { onBack: () => void }) {
             </span>
             <span className="flex gap-2">
               <button className="btn-outline" onClick={() => void reset(a)}>Reset password</button>
-              {a.role === 'staff' && (
+              {a.id !== myId && (
                 <button
                   className="btn-outline"
-                  onClick={() => window.confirm(`Delete ${a.username}?`) && void call({ action: 'delete', id: a.id })}
+                  onClick={async () => {
+                    if (window.confirm(`Delete ${a.username}?`) && (await call({ action: 'delete', id: a.id })))
+                      setMessage(`Deleted ${a.username}.`);
+                  }}
                 >
                   Delete
                 </button>
@@ -80,13 +91,20 @@ export default function UserAccounts({ onBack }: { onBack: () => void }) {
       </ul>
 
       <form onSubmit={add} className="card space-y-3 p-4">
-        <h3 className="font-semibold">Add a staff account or reset a password</h3>
+        <h3 className="font-semibold">Add an account or reset a password</h3>
         <input className="field" placeholder="Username (new accounts)" aria-label="New username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
         <input className="field" placeholder="Password, 8 or more characters" aria-label="New password" autoComplete="new-password" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <label className="block text-sm font-semibold">
+          Account type
+          <select className="field mt-1 bg-surface" value={role} onChange={(e) => setRole(e.target.value as Account['role'])}>
+            <option value="staff">Staff: front desk only</option>
+            <option value="owner">Owner: full access</option>
+          </select>
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
         </label>
-        <button className="btn-primary" type="submit">Add staff account</button>
+        <button className="btn-primary" type="submit">Add account</button>
       </form>
     </div>
   );
