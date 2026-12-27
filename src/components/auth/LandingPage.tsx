@@ -1,15 +1,6 @@
-import {
-  AlertTriangle,
-  ChevronRight,
-  KeyRound,
-  Lock,
-  Moon,
-  Settings as SettingsIcon,
-  Sun,
-} from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { AlertTriangle, Eye, EyeOff, Loader2, Moon, Sun } from 'lucide-react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import logo from '../../assets/logo.png';
-import { DEFAULT_LOGIN_HINT, usingDefaultOwnerLogin } from '../../lib/auth';
 import type { Theme } from '../../types';
 
 interface LandingPageProps {
@@ -17,146 +8,109 @@ interface LandingPageProps {
   tagline: string;
   theme: Theme;
   onToggleTheme: () => void;
-  onFrontDesk: () => void;
-  onOwnerLogin: (username: string, password: string) => Promise<boolean>;
+  onLogin: (username: string, password: string) => Promise<boolean>;
 }
 
-const choiceButton =
-  'flex w-full items-center gap-4 rounded-2xl border-2 border-line bg-surface p-5 text-left transition-all hover:-translate-y-0.5';
-const iconBox = 'rounded-xl bg-brand/10 p-3 text-brand';
-
-export default function LandingPage({
-  innName,
-  tagline,
-  theme,
-  onToggleTheme,
-  onFrontDesk,
-  onOwnerLogin,
-}: LandingPageProps) {
-  const [ownerOpen, setOwnerOpen] = useState(false);
+export default function LandingPage(props: LandingPageProps) {
+  const { innName, tagline, theme, onToggleTheme, onLogin } = props;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await onOwnerLogin(username, password);
-    setError(ok ? '' : 'Incorrect username or password.');
+    if (!username.trim() || !password) {
+      setError('Enter your username and password.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      if (!(await onLogin(username, password))) setError('Incorrect username or password.');
+    } catch {
+      setError("Couldn't sign in. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   };
+  const checkCaps = (e: KeyboardEvent) => setCapsLock(e.getModifierState('CapsLock'));
 
   return (
-    // Fixed to the screen: this page never scrolls. (Only while the owner sign-in
-    // form is open do we allow scrolling, as a safety net on very small screens.)
-    <div
-      className={
-        'relative flex h-dvh flex-col bg-base px-5 text-ink ' +
-        (ownerOpen ? 'overflow-y-auto py-6' : 'overflow-hidden')
-      }
-    >
+    <div className="relative flex min-h-dvh flex-col bg-base px-5 py-6 text-ink">
       <button
         onClick={onToggleTheme}
         aria-label="Toggle day / night mode"
-        className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-line sm:right-5 sm:top-5"
+        className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full border border-line"
       >
         {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
       </button>
 
-      <div className="m-auto w-full max-w-md animate-rise text-center">
-        <img
-          src={logo}
-          alt={`${innName} logo`}
-          className={'mx-auto select-none sm:w-72 ' + (ownerOpen ? 'w-40' : 'w-64')}
-          draggable={false}
-        />
-        <h1 className="-mt-2 font-display text-4xl font-bold text-brand sm:text-5xl">{innName}</h1>
-        {tagline && (
-          <p className="mt-1 text-sm font-semibold tracking-wide text-muted">{tagline}</p>
-        )}
+      <main className="m-auto w-full max-w-sm animate-rise">
+        <img src={logo} alt={`${innName} logo`} className="mx-auto w-44 select-none" draggable={false} />
+        <h1 className="text-center font-display text-4xl font-bold text-brand">{innName}</h1>
+        {tagline && <p className="mt-1 text-center text-sm font-semibold text-muted">{tagline}</p>}
 
-        <div className="mt-8 grid gap-4 sm:mt-10">
-          {/* Hidden on phones while the owner form is open so the form fits the screen */}
-          <div className={ownerOpen ? 'hidden sm:block' : ''}>
-            <button onClick={onFrontDesk} className={choiceButton}>
-              <div className={iconBox}>
-                <KeyRound size={24} />
-              </div>
-              <div className="flex-1 font-display text-lg font-semibold">Front Desk</div>
-              <ChevronRight size={20} className="text-muted" />
-            </button>
+        <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-2xl border-2 border-line bg-surface p-6">
+          <h2 className="font-display text-xl font-semibold">Sign in</h2>
+
+          <label className="block text-sm font-semibold">
+            Username
+            <input
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="field mt-1 font-normal"
+            />
+          </label>
+
+          <div>
+            <label htmlFor="password" className="block text-sm font-semibold">
+              Password
+            </label>
+            <div className="relative mt-1">
+              <input
+                id="password"
+                type={show ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyUp={checkCaps}
+                onKeyDown={checkCaps}
+                autoComplete="current-password"
+                className="field pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShow((v) => !v)}
+                aria-label={show ? 'Hide password' : 'Show password'}
+                aria-pressed={show}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted"
+              >
+                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {capsLock && <p className="mt-1 text-xs text-muted">Caps Lock is on.</p>}
           </div>
 
-          {!ownerOpen ? (
-            <button onClick={() => setOwnerOpen(true)} className={choiceButton}>
-              <div className={iconBox}>
-                <SettingsIcon size={24} />
-              </div>
-              <div className="flex-1 font-display text-lg font-semibold">Owner</div>
-              <ChevronRight size={20} className="text-muted" />
-            </button>
-          ) : (
-            <form
-              onSubmit={submit}
-              className="animate-rise rounded-2xl border-2 border-line bg-surface p-5 text-left"
-            >
-              <div className="mb-3 flex items-center gap-2">
-                <div className="rounded-lg bg-brand/10 p-2 text-brand">
-                  <Lock size={16} />
-                </div>
-                <div className="font-display text-base font-semibold text-ink">Owner sign-in</div>
-              </div>
-
-              {usingDefaultOwnerLogin && (
-                <div className="mb-3 rounded-lg border border-brand bg-brand/10 px-3 py-2 text-xs text-brand">
-                  Temporary access — username <strong>{DEFAULT_LOGIN_HINT.username}</strong>,
-                  password <strong>{DEFAULT_LOGIN_HINT.password}</strong>
-                </div>
-              )}
-
-              <div className="space-y-3">
-                <input
-                  autoFocus
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username"
-                  autoComplete="username"
-                  className="field text-sm"
-                />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  autoComplete="current-password"
-                  className="field text-sm"
-                />
-              </div>
-
-              {error && (
-                <div className="mt-2 flex items-center gap-1.5 text-sm text-overdue-bright">
-                  <AlertTriangle size={14} />
-                  {error}
-                </div>
-              )}
-
-              <div className="mt-4 flex gap-2">
-                <button
-                  type="button"
-                  className="btn-outline flex-1"
-                  onClick={() => {
-                    setOwnerOpen(false);
-                    setError('');
-                  }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary flex-1">
-                  Sign In
-                </button>
-              </div>
-            </form>
+          {error && (
+            <p role="alert" className="flex items-center gap-1.5 text-sm text-overdue-bright">
+              <AlertTriangle size={14} />
+              {error}
+            </p>
           )}
-        </div>
-      </div>
+
+          <button type="submit" disabled={busy} className="btn-primary w-full py-2.5">
+            {busy && <Loader2 size={16} className="animate-spin" />}
+            {busy ? 'Signing in' : 'Sign in'}
+          </button>
+          <p className="text-center text-xs text-muted">Forgot your password? Ask the owner to reset it.</p>
+        </form>
+      </main>
     </div>
   );
 }

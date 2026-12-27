@@ -1,3 +1,6 @@
+import type { Role } from '../types';
+import { supabase } from './supabaseClient';
+
 /**
  * Owner sign-in. A convenience gate built from the build environment — NOT real
  * security (see README -> "Security notes"). Everything that checks credentials
@@ -58,4 +61,30 @@ export const DEFAULT_LOGIN_HINT = { username: 'owner', password: '123' };
 export async function verifyOwner(username: string, password: string): Promise<boolean> {
   const name = username.trim().toLowerCase();
   return ACCOUNTS.some((a) => a.username.toLowerCase() === name && a.password === password);
+}
+
+/* ---- One sign-in for everyone ------------------------------------------- */
+// Supabase accounts are email based, so a username maps to a private address.
+export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@mamela-inn.local`;
+
+/** Only app_metadata is trusted: users cannot edit it themselves. */
+export const roleOf = (user?: { app_metadata?: Record<string, unknown> } | null): Role | null => {
+  const r = user?.app_metadata?.role;
+  return r === 'owner' ? 'owner' : r === 'staff' ? 'frontdesk' : null;
+};
+
+export async function signIn(username: string, password: string): Promise<Role | null> {
+  if (supabase) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: usernameToEmail(username),
+      password,
+    });
+    if (error) return null;
+    const role = roleOf(data.user);
+    if (!role) await supabase.auth.signOut();
+    return role;
+  }
+  // Local mode (no database): browser-only data, so these are just for trying the app.
+  if (await verifyOwner(username, password)) return 'owner';
+  return username.trim().toLowerCase() === 'staff' && password === 'staff123' ? 'frontdesk' : null;
 }

@@ -7,10 +7,16 @@ import { STORAGE_KEYS } from './config/defaults';
 const storedTxns = () =>
   JSON.parse(localStorage.getItem(STORAGE_KEYS.txns) ?? '[]') as { ref: string; status: string }[];
 
+async function signInAs(user: ReturnType<typeof userEvent.setup>, name: string, password: string) {
+  await user.type(screen.getByLabelText('Username'), name);
+  await user.type(screen.getByLabelText('Password'), password);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
 async function enterFrontDesk() {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('button', { name: /front desk/i }));
+  await signInAs(user, 'staff', 'staff123');
   return user;
 }
 
@@ -25,22 +31,19 @@ async function checkIn(user: User, room: string, guest: string) {
 }
 
 describe('landing page', () => {
-  it('shows only Front Desk and Owner, plus the temporary login hint after opening Owner', async () => {
+  it('shows one sign-in form and can reveal the password', async () => {
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByRole('button', { name: /front desk/i })).toBeTruthy();
-    expect(screen.queryByText(/no login needed/i)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /owner/i }));
-    expect(screen.getByText(/temporary access/i)).toBeTruthy();
+    const field = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(field.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field.type).toBe('text');
   });
 
   it('rejects a wrong owner password', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /owner/i }));
-    await user.type(screen.getByPlaceholderText('Username'), 'owner');
-    await user.type(screen.getByPlaceholderText('Password'), 'nope');
-    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await signInAs(user, 'owner', 'nope');
     expect(await screen.findByText(/incorrect username or password/i)).toBeTruthy();
   });
 });
@@ -171,10 +174,7 @@ describe('owner', () => {
   it('signs in with the temporary login and sees the ledger', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /owner/i }));
-    await user.type(screen.getByPlaceholderText('Username'), 'owner');
-    await user.type(screen.getByPlaceholderText('Password'), '123');
-    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await signInAs(user, 'owner', '123');
 
     await checkIn(user, '101', 'Ledger Guest');
     await screen.findByRole('button', { name: 'Room 101, Occupied' });
@@ -189,7 +189,7 @@ describe('sign-in is never remembered', () => {
   it('starts on the landing page even if an old sign-in was stored', async () => {
     localStorage.setItem(STORAGE_KEYS.role, 'owner');
     render(<App />);
-    expect(screen.getByRole('button', { name: /front desk/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /owner dashboard/i })).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.role)).toBeNull();
   });
@@ -197,13 +197,13 @@ describe('sign-in is never remembered', () => {
   it('returns to the landing page when the app is opened again', async () => {
     const user = userEvent.setup();
     const first = render(<App />);
-    await user.click(screen.getByRole('button', { name: /front desk/i }));
+    await signInAs(user, 'staff', 'staff123');
     expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
     first.unmount();
 
     render(<App />);
     expect(screen.queryByRole('button', { name: 'Room 101, Vacant' })).toBeNull();
-    expect(screen.getByRole('button', { name: /owner/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
   });
 });
 
@@ -241,5 +241,18 @@ describe('booking calendar', () => {
     expect(title()).not.toBe(before);
     await user.click(within(calendar).getByRole('button', { name: /^today$/i }));
     expect(title()).toBe(before);
+  });
+});
+
+describe('user accounts address', () => {
+  const visit = () => window.history.replaceState(null, '', '/userAccounts');
+
+  it('opens for the owner only', async () => {
+    visit();
+    const user = userEvent.setup();
+    render(<App />);
+    await signInAs(user, 'staff', 'staff123');
+    expect(await screen.findByRole('button', { name: 'Room 101, Vacant' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'User accounts' })).toBeNull();
   });
 });
