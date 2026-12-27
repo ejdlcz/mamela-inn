@@ -20,6 +20,7 @@ export default defineConfig({
   // (GitHub Pages project sites, subfolders, or a custom domain).
   base: './',
   test: {
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_OWNER_USERNAME: '', VITE_OWNER_PASSWORD: '' },
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
   },
