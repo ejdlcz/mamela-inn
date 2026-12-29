@@ -275,7 +275,7 @@ export default function FrontDesk({ data }: { data: InnData }) {
                 (selectMode ? 'btn-primary' : 'btn-outline') + ' h-11 flex-1 sm:h-auto sm:flex-none'
               }
             >
-              <LayoutGrid size={16} /> Multi-Room Select Mode {selectMode ? 'On' : 'Off'}
+              <LayoutGrid size={16} /> {selectMode ? 'Exit Multi-Select' : 'Select Multiple'}
             </button>
             {/* Phones only: the scheduled list lives in a pop-up so it never crowds the rooms */}
             <button
