@@ -45,7 +45,7 @@ const escapeHtml = (s: string) =>
 Deno.serve(async (req) => {
   try {
     const cronSecret = Deno.env.get('CRON_SECRET');
-    if (cronSecret && req.headers.get('x-cron-secret') !== cronSecret) {
+    if (!cronSecret || req.headers.get('x-cron-secret') !== cronSecret) {
       return json({ error: 'Unauthorized' }, 401);
     }
 
