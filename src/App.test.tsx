@@ -122,7 +122,7 @@ describe('front desk', () => {
 
   it('books several selected rooms together', async () => {
     const user = await enterFrontDesk();
-    await user.click(await screen.findByRole('button', { name: /multi-room select mode/i }));
+    await user.click(await screen.findByRole('button', { name: /select multiple/i }));
     await user.click(screen.getByRole('button', { name: 'Room 101, Vacant' }));
     await user.click(screen.getByRole('button', { name: 'Room 102, Vacant' }));
     await user.click(screen.getByRole('button', { name: /book selected \(2\)/i }));
