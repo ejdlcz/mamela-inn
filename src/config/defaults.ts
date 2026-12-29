@@ -1,4 +1,4 @@
-import type { PaymentMethod, Room, Settings } from '../types';
+import type { PaymentMethod, ReportFrequency, Room, Settings } from '../types';
 
 export const PAYMENT_METHODS: PaymentMethod[] = [
   'Cash',
@@ -26,6 +26,14 @@ export const CANCEL_REASONS = [
 /** Quick-pick buttons in the check-in form */
 export const DURATION_PRESETS = [3, 6, 12, 22, 24];
 
+export const REPORT_FREQUENCIES: { value: ReportFrequency; label: string }[] = [
+  { value: 'daily', label: 'Every day' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'biweekly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Every month' },
+  { value: 'off', label: 'Off (do not email)' },
+];
+
 export const DEFAULT_RATE = 180;
 
 export const DEFAULT_ROOMS: Room[] = Array.from({ length: 10 }, (_, i) => ({
@@ -43,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tagline: 'At Home Tayo',
   ownerEmail: 'owner@mamelasinn.example',
   recipientEmails: [],
+  reportFrequency: 'weekly',
   taxRate: 0,
   defaultRate: DEFAULT_RATE,
   graceMinutes: 15,

@@ -383,7 +383,7 @@ describe('owner area on a phone', () => {
     expect(screen.queryByLabelText('Property name')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /back/i }));
-    expect(screen.getByRole('button', { name: /weekly report emails/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /report emails/i })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /back/i }));
     expect(screen.getByRole('button', { name: /master ledger/i })).toBeTruthy();
   });

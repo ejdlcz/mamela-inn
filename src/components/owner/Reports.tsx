@@ -1,5 +1,6 @@
 import { Download, Mail } from 'lucide-react';
 import { useMemo } from 'react';
+import { REPORT_FREQUENCIES } from '../../config/defaults';
 import { useToast } from '../../hooks/useToast';
 import { downloadXlsx } from '../../lib/export';
 import { fmtMoney } from '../../lib/format';
@@ -20,7 +21,7 @@ const stat = (label: string, value: string) => (
 export default function Reports({ txns, settings }: ReportsProps) {
   const toast = useToast();
 
-  // Same rule as the weekly email: stays that started in the last 7 days.
+  // Same rows rule as the emailed report: stays that started in the last 7 days.
   // Reservations that haven't happened yet (and cancelled ones) don't count.
   const last7 = useMemo(() => {
     const cutoff = Date.now() - 7 * 24 * 3_600_000;
@@ -40,6 +41,9 @@ export default function Reports({ txns, settings }: ReportsProps) {
     )
     .reduce((sum, t) => sum + (Number(t.refundAmount) || 0), 0);
   const recipients = [settings.ownerEmail, ...settings.recipientEmails].filter(Boolean).join(', ');
+
+  const frequency = settings.reportFrequency;
+  const frequencyLabel = REPORT_FREQUENCIES.find((f) => f.value === frequency)?.label.toLowerCase();
 
   const generate = async () => {
     try {
@@ -69,12 +73,18 @@ export default function Reports({ txns, settings }: ReportsProps) {
             <Mail size={20} />
           </div>
           <div className="flex-1">
-            <div className="font-display text-lg font-semibold">Automated weekly email report</div>
+            <div className="font-display text-lg font-semibold">Automated email report</div>
             <p className="mt-1 text-sm text-muted">
-              The <code>weekly-report</code> Supabase Edge Function emails these same rows as a
-              spreadsheet to <strong>{recipients || 'the addresses in Admin Settings'}</strong> on a
-              schedule (see the README to switch it on). It needs the Supabase setup — it can't run
-              from the browser alone. Use the button to download the same report right now.
+              {frequency === 'off' ? (
+                'Emailing is turned off.'
+              ) : (
+                <>
+                  Sent <strong>{frequencyLabel}</strong> to{' '}
+                  <strong>{recipients || 'the addresses in Admin Settings'}</strong>.
+                </>
+              )}{' '}
+              Change this in Admin Settings, under Report emails. The button below downloads the
+              last 7 days right now.
             </p>
             <button onClick={generate} className="btn-primary mt-3">
               <Download size={16} /> Generate Last-7-Days Report Now

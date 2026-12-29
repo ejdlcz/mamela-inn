@@ -63,6 +63,7 @@ describe('supabase row mappers', () => {
       tagline: null,
       owner_email: null,
       recipient_emails: null,
+      report_frequency: null,
       tax_rate: '0',
       default_rate: '180',
       grace_minutes: 20,

@@ -42,6 +42,7 @@ interface SettingsRow {
   tagline: string | null;
   owner_email: string | null;
   recipient_emails: string[] | null;
+  report_frequency: Settings['reportFrequency'] | null;
   tax_rate: number | string;
   default_rate: number | string;
   grace_minutes: number;
@@ -118,6 +119,7 @@ export const rowToSettings = (r: SettingsRow): Settings => ({
   tagline: r.tagline ?? '',
   ownerEmail: r.owner_email ?? '',
   recipientEmails: r.recipient_emails ?? [],
+  reportFrequency: r.report_frequency ?? 'weekly',
   taxRate: Number(r.tax_rate),
   defaultRate: Number(r.default_rate),
   graceMinutes: r.grace_minutes ?? 15,
@@ -128,6 +130,7 @@ export const settingsToRow = (s: Settings): SettingsRow => ({
   tagline: s.tagline,
   owner_email: s.ownerEmail,
   recipient_emails: s.recipientEmails,
+  report_frequency: s.reportFrequency,
   tax_rate: s.taxRate,
   default_rate: s.defaultRate,
   grace_minutes: s.graceMinutes,

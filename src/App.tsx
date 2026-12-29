@@ -59,7 +59,6 @@ function Shell() {
     return (
       <LandingPage
         innName={data.settings.innName}
-        tagline={data.settings.tagline}
         theme={theme}
         onToggleTheme={toggleTheme}
         onLogin={(u, p) => {
