@@ -51,11 +51,14 @@ export interface Transaction {
   autoCheckedOut?: boolean;
 }
 
+export type ReportFrequency = 'off' | 'daily' | 'weekly' | 'biweekly' | 'monthly';
+
 export interface Settings {
   innName: string;
   tagline: string;
   ownerEmail: string;
   recipientEmails: string[];
+  reportFrequency: ReportFrequency;
   taxRate: number;
   defaultRate: number;
   /** Minutes after the time-out before an overdue guest is removed automatically */

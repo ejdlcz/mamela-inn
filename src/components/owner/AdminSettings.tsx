@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useIsNarrow } from '../../hooks/useMediaQuery';
 import type { InnData } from '../../hooks/useInnData';
 import { useToast } from '../../hooks/useToast';
-import type { Room, Settings } from '../../types';
+import type { ReportFrequency, Room, Settings } from '../../types';
+import { REPORT_FREQUENCIES } from '../../config/defaults';
 import Field from '../ui/Field';
 
 export type SectionId = 'rooms' | 'property' | 'overdue' | 'emails';
@@ -19,7 +20,7 @@ export const ADMIN_SECTIONS: { id: SectionId; label: string; hint: string; icon:
   {
     id: 'property',
     label: 'Property & rates',
-    hint: 'Name, tagline, default rate, tax',
+    hint: 'Name, default rate, tax',
     icon: <Home size={20} />,
   },
   {
@@ -30,8 +31,8 @@ export const ADMIN_SECTIONS: { id: SectionId; label: string; hint: string; icon:
   },
   {
     id: 'emails',
-    label: 'Weekly report emails',
-    hint: 'Who receives the report',
+    label: 'Report emails',
+    hint: 'How often, and who receives it',
     icon: <Mail size={20} />,
   },
 ];
@@ -287,14 +288,6 @@ export default function AdminSettings({ data, section }: AdminSettingsProps) {
                     className="field"
                   />
                 </Field>
-                <Field label="Tagline" htmlFor="tagline">
-                  <input
-                    id="tagline"
-                    value={form.tagline}
-                    onChange={(e) => patch({ tagline: e.target.value })}
-                    className="field"
-                  />
-                </Field>
                 <Field label="Default hourly rate (₱)" htmlFor="default-rate">
                   <input
                     id="default-rate"
@@ -345,7 +338,27 @@ export default function AdminSettings({ data, section }: AdminSettingsProps) {
             {show('emails') && (
               <>
                 <Field
-                  label="Weekly report recipient email"
+                  label="How often to email the report"
+                  htmlFor="report-frequency"
+                  className="sm:col-span-2"
+                  hint="Checked every morning. Each report covers everything since the last one."
+                >
+                  <select
+                    id="report-frequency"
+                    value={form.reportFrequency}
+                    onChange={(e) => patch({ reportFrequency: e.target.value as ReportFrequency })}
+                    className="field sm:max-w-60"
+                  >
+                    {REPORT_FREQUENCIES.map((f) => (
+                      <option key={f.value} value={f.value}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field
+                  label="Report recipient email"
                   htmlFor="owner-email"
                   className="sm:col-span-2"
                 >

@@ -1,18 +1,18 @@
 import { AlertTriangle, Eye, EyeOff, Loader2, Moon, Sun } from 'lucide-react';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import logo from '../../assets/logo.png';
 import type { Theme } from '../../types';
 
 interface LandingPageProps {
   innName: string;
-  tagline: string;
   theme: Theme;
   onToggleTheme: () => void;
   onLogin: (username: string, password: string) => Promise<boolean>;
 }
 
 export default function LandingPage(props: LandingPageProps) {
-  const { innName, tagline, theme, onToggleTheme, onLogin } = props;
+  const { innName, theme, onToggleTheme, onLogin } = props;
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -49,11 +49,19 @@ export default function LandingPage(props: LandingPageProps) {
       </button>
 
       <main className="m-auto w-full max-w-sm animate-rise">
-        <img src={logo} alt={`${innName} logo`} className="mx-auto w-44 select-none" draggable={false} />
+        <img
+          src={logo}
+          alt={`${innName} logo`}
+          className="mx-auto w-44 select-none"
+          draggable={false}
+        />
         <h1 className="text-center font-display text-4xl font-bold text-brand">{innName}</h1>
-        {tagline && <p className="mt-1 text-center text-sm font-semibold text-muted">{tagline}</p>}
 
-        <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-2xl border-2 border-line bg-surface p-6">
+        <form
+          onSubmit={submit}
+          noValidate
+          className="mt-6 space-y-4 rounded-2xl border-2 border-line bg-surface p-6"
+        >
           <h2 className="font-display text-xl font-semibold">Sign in</h2>
 
           <label className="block text-sm font-semibold">
@@ -62,6 +70,12 @@ export default function LandingPage(props: LandingPageProps) {
               autoFocus
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !username.trim()) return;
+                e.preventDefault();
+                passwordRef.current?.focus();
+              }}
+              enterKeyHint="next"
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
@@ -76,6 +90,7 @@ export default function LandingPage(props: LandingPageProps) {
             <div className="relative mt-1">
               <input
                 id="password"
+                ref={passwordRef}
                 type={show ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -108,7 +123,9 @@ export default function LandingPage(props: LandingPageProps) {
             {busy && <Loader2 size={16} className="animate-spin" />}
             {busy ? 'Signing in' : 'Sign in'}
           </button>
-          <p className="text-center text-xs text-muted">Forgot your password? Ask the owner to reset it.</p>
+          <p className="text-center text-xs text-muted">
+            Forgot your password? Ask the owner to reset it.
+          </p>
         </form>
       </main>
     </div>

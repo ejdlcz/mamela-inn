@@ -1,10 +1,10 @@
 // Supabase Edge Function: weekly-report
 //
-// Emails the last 7 days of stays to every recipient in the `settings` table
+// Run it once a day. It sends only when due (Admin Settings: daily, weekly,
+// every 2 weeks, monthly or off). Emails the stays since the last report to every recipient in the `settings` table
 // (owner_email + recipient_emails) as an Excel attachment, via Resend.
 //
-// Included rows: status 'active' or 'completed' whose time_in is in the last
-// 7 days. Reservations (scheduled) and cancelled bookings are left out — this
+// Included rows: status 'active' or 'completed' whose time_in is in that period. Reservations (scheduled) and cancelled bookings are left out — this
 // is the same rule the in-app Reports tab uses.
 //
 // Deploy:    supabase functions deploy weekly-report
@@ -19,6 +19,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import * as XLSX from 'npm:xlsx@0.18.5';
+import { isDue, periodStart, type Frequency } from './schedule.ts';
 
 interface Txn {
   ref: string;
@@ -58,21 +59,18 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
-    const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-    const [txnRes, settingsRes] = await Promise.all([
-      supabase
-        .from('transactions')
-        .select('*')
-        .in('status', ['active', 'completed'])
-        .gte('time_in', since)
-        .order('time_in', { ascending: false })
-        .limit(10000),
-      supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
-    ]);
-    if (txnRes.error) throw txnRes.error;
+    const settingsRes = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
     if (settingsRes.error) throw settingsRes.error;
-
     const settings = settingsRes.data;
+
+    const now = new Date();
+    const frequency: Frequency = settings?.report_frequency ?? 'weekly';
+    const lastSent = settings?.report_last_sent_at ? new Date(settings.report_last_sent_at) : null;
+    if (!isDue(frequency, lastSent, now, tz)) {
+      return json({ skipped: true, reason: 'Not due yet, or emailing is off.' });
+    }
+    const since = lastSent ?? periodStart(frequency, now);
+
     const recipients = [
       ...new Set([settings?.owner_email, ...(settings?.recipient_emails ?? [])].filter(Boolean)),
     ] as string[];
@@ -80,7 +78,22 @@ Deno.serve(async (req) => {
       return json({ skipped: true, reason: 'No recipient emails configured in Admin Settings.' });
     }
 
-    const rows = (txnRes.data ?? []) as Txn[];
+    // Supabase returns at most 1000 rows per request, so read in pages.
+    const rows: Txn[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('*')
+        .in('status', ['active', 'completed'])
+        .gte('time_in', since.toISOString())
+        .lt('time_in', now.toISOString())
+        .order('time_in', { ascending: false })
+        .order('ref')
+        .range(from, from + 999);
+      if (error) throw error;
+      rows.push(...((data ?? []) as Txn[]));
+      if ((data?.length ?? 0) < 1000) break;
+    }
     const fmt = (iso: string) => new Date(iso).toLocaleString('en-PH', { timeZone: tz });
     const sheetRows = rows.map((t) => ({
       'Reference #': t.ref,
@@ -99,15 +112,15 @@ Deno.serve(async (req) => {
     let attachment: { filename: string; content: string };
     try {
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetRows), 'Last 7 Days');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetRows), 'Report');
       attachment = {
-        filename: `weekly-report-${stamp}.xlsx`,
+        filename: `report-${stamp}.xlsx`,
         content: XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }),
       };
     } catch {
       const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(sheetRows));
       attachment = {
-        filename: `weekly-report-${stamp}.csv`,
+        filename: `report-${stamp}.csv`,
         content: btoa(unescape(encodeURIComponent(csv))),
       };
     }
@@ -121,10 +134,10 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: sender,
         to: recipients,
-        subject: `${settings?.inn_name ?? "Mamela's Inn"} — Weekly Transaction Report`,
+        subject: `${settings?.inn_name ?? "Mamela's Inn"} — Transaction Report`,
         html: `
           <p>Hi,</p>
-          <p>Here is the ${innName} report for the past 7 days.</p>
+          <p>Here is the ${innName} report from ${fmt(since.toISOString())} to ${fmt(now.toISOString())}.</p>
           <ul>
             <li><strong>Stays:</strong> ${rows.length}</li>
             <li><strong>Total revenue:</strong> ₱${revenue.toLocaleString('en-PH')}</li>
@@ -137,6 +150,11 @@ Deno.serve(async (req) => {
     if (!emailRes.ok) {
       throw new Error(`Resend API error (${emailRes.status}): ${await emailRes.text()}`);
     }
+    const saved = await supabase
+      .from('settings')
+      .update({ report_last_sent_at: now.toISOString() })
+      .eq('id', 1);
+    if (saved.error) throw saved.error;
     return json({ sent: true, recipients, stays: rows.length });
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500);
